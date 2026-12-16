@@ -49,6 +49,27 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // ViceOS scheduling attributes (Mission 00)
+  int queue;                   // Queue number: 0..3 (default 2)
+  int priority;                // Priority in Q0: 0..9, smaller = higher (default 5)
+  int weight;                  // Weight in Q1: 1..4 (default 1)
+  int group_id;                // Group ID in Q2: 0..7 (default 0)
+  int tickets;                 // Tickets in Q3: 1..100 (default 10)
+  int is_sys;                  // 1 for init/sh and shell helper procs
+
+  // Quantum & Round-Robin ordering
+  int quantum_rem;             // Remaining ticks in current turn
+  uint rr_order;               // Monotonic sequence for FIFO/RR ordering
+  uint wakeup_tick;            // Target tick for sys_sleep (0 if not timed sleep)
+
+  // Statistics & Aging/Boost fields (shared contract with Person 2)
+  uint cpu_ticks;              // Total CPU ticks consumed
+  uint queue_wait;             // Ticks spent RUNNABLE in current queue
+  uint cont_wait;              // Continuous ticks spent RUNNABLE across queues
+  int boosted;                 // 1 if currently in Temporary Priority Boost
+  int saved_queue;             // Queue before boost
+  uint boost_tick;             // Tick when boost started (for FIFO)
 };
 
 // Process memory is laid out contiguously, low addresses first:

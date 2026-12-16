@@ -9,6 +9,8 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct sched_info;
+struct sched_event;
 
 // bio.c
 void            binit(void);
@@ -120,6 +122,19 @@ void            userinit(void);
 int             wait(void);
 void            wakeup(void*);
 void            yield(void);
+int             setqueue(int, int);
+int             setpriority(int, int);
+int             setweight(int, int);
+int             setgroup(int, int);
+int             settickets(int, int);
+int             getschedinfo(int, struct sched_info*);
+void            sched_exec_hook(struct proc*, const char*);
+int             sched_tick(void);
+
+// schedlog.c
+void            schedlog_init(void);
+void            sched_log(int, int, int, int);
+int             getschedtrace(struct sched_event*, int);
 
 // swtch.S
 void            swtch(struct context**, struct context*);

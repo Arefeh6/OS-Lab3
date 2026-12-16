@@ -6,6 +6,7 @@
 #include "x86.h"
 #include "proc.h"
 #include "spinlock.h"
+#include "sched.h"
 
 struct {
   struct spinlock lock;
@@ -15,6 +16,7 @@ struct {
 static struct proc *initproc;
 
 int nextpid = 1;
+static uint next_rr_order = 1;
 extern void forkret(void);
 extern void trapret(void);
 
@@ -24,6 +26,7 @@ void
 pinit(void)
 {
   initlock(&ptable.lock, "ptable");
+  schedlog_init();
 }
 
 // Must be called with interrupts disabled
@@ -89,6 +92,23 @@ found:
   p->state = EMBRYO;
   p->pid = nextpid++;
 
+  // Initialize ViceOS scheduling attributes (Mission 00)
+  p->queue = DEFAULT_QUEUE;
+  p->priority = DEFAULT_PRIORITY;
+  p->weight = DEFAULT_WEIGHT;
+  p->group_id = DEFAULT_GROUP;
+  p->tickets = DEFAULT_TICKETS;
+  p->is_sys = 0;
+  p->quantum_rem = 0;
+  p->rr_order = 0;
+  p->wakeup_tick = 0;
+  p->cpu_ticks = 0;
+  p->queue_wait = 0;
+  p->cont_wait = 0;
+  p->boosted = 0;
+  p->saved_queue = DEFAULT_QUEUE;
+  p->boost_tick = 0;
+
   release(&ptable.lock);
 
   // Allocate kernel stack.
@@ -148,6 +168,10 @@ userinit(void)
   // because the assignment might not be atomic.
   acquire(&ptable.lock);
 
+  p->queue = 0;
+  p->priority = 0;
+  p->is_sys = 1;
+  p->rr_order = next_rr_order++;
   p->state = RUNNABLE;
 
   release(&ptable.lock);
@@ -214,6 +238,25 @@ fork(void)
 
   acquire(&ptable.lock);
 
+  // Inherit normal scheduling attributes from parent (not boost state or stats)
+  np->queue = curproc->boosted ? curproc->saved_queue : curproc->queue;
+  np->priority = curproc->priority;
+  np->weight = curproc->weight;
+  np->group_id = curproc->group_id;
+  np->tickets = curproc->tickets;
+  np->is_sys = curproc->is_sys;
+
+  // Initialize statistics & wait counters independently
+  np->quantum_rem = 0;
+  np->wakeup_tick = 0;
+  np->cpu_ticks = 0;
+  np->queue_wait = 0;
+  np->cont_wait = 0;
+  np->boosted = 0;
+  np->saved_queue = np->queue;
+  np->boost_tick = 0;
+
+  np->rr_order = next_rr_order++;
   np->state = RUNNABLE;
 
   release(&ptable.lock);
@@ -311,14 +354,115 @@ wait(void)
   }
 }
 
+// Per-queue picker helpers (called with ptable.lock held)
+
+// Mission 02: Q0 — Priority Scheduling (smaller priority = higher, RR on ties)
+static struct proc*
+pick_q0(void)
+{
+  struct proc *p, *best = 0;
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE || p->queue != 0)
+      continue;
+    if(best == 0 ||
+       p->priority < best->priority ||
+       (p->priority == best->priority && p->rr_order < best->rr_order)){
+      best = p;
+    }
+  }
+  return best;
+}
+
+// Mission 03: Q1 — Weighted Round Robin (FIFO/RR by rr_order; quantum = 2 * weight)
+static struct proc*
+pick_q1(void)
+{
+  struct proc *p, *best = 0;
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE || p->queue != 1)
+      continue;
+    if(best == 0 || p->rr_order < best->rr_order)
+      best = p;
+  }
+  return best;
+}
+
+// Placeholder for Mission 04 (Person 2): Q2 — Group Fair Scheduling
+static struct proc*
+pick_q2(void)
+{
+  struct proc *p, *best = 0;
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE || p->queue != 2)
+      continue;
+    if(best == 0 || p->rr_order < best->rr_order)
+      best = p;
+  }
+  return best;
+}
+
+// Placeholder for Mission 05 (Person 3): Q3 — Lottery Scheduling
+static struct proc*
+pick_q3(void)
+{
+  struct proc *p, *best = 0;
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE || p->queue != 3)
+      continue;
+    if(best == 0 || p->rr_order < best->rr_order)
+      best = p;
+  }
+  return best;
+}
+
+static int
+has_higher_queue_runnable(int q)
+{
+  struct proc *p;
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state == RUNNABLE){
+      if(p->boosted)
+        return 1;
+      if(p->queue < q)
+        return 1;
+    }
+  }
+  return 0;
+}
+
+// Called from trap.c on timer tick while a process is RUNNING.
+// Returns 1 if the running process should yield(), 0 to keep running.
+int
+sched_tick(void)
+{
+  struct proc *cur;
+  int should_yield = 0;
+
+  acquire(&ptable.lock);
+  cur = myproc();
+  if(cur == 0 || cur->state != RUNNING){
+    release(&ptable.lock);
+    return 0;
+  }
+
+  cur->cpu_ticks++;
+  cur->quantum_rem--;
+
+  // Hook for Person 2 (Mission 08 & 09): Aging / Boost tick accounting
+  // when VICEOS_VERSION >= 2 (Aging) and VICEOS_VERSION >= 3 (Boost).
+
+  if(cur->quantum_rem <= 0){
+    should_yield = 1;
+  } else if(cur->boosted || has_higher_queue_runnable(cur->queue)){
+    should_yield = 1;
+  }
+
+  release(&ptable.lock);
+  return should_yield;
+}
+
 //PAGEBREAK: 42
-// Per-CPU process scheduler.
-// Each CPU calls scheduler() after setting itself up.
-// Scheduler never returns.  It loops, doing:
-//  - choose a process to run
-//  - swtch to start running that process
-//  - eventually that process transfers control
-//      via swtch back to the scheduler.
+// Per-CPU process scheduler (Mission 06: Multilevel Strict Priority Q0->Q1->Q2->Q3).
 void
 scheduler(void)
 {
@@ -330,11 +474,27 @@ scheduler(void)
     // Enable interrupts on this processor.
     sti();
 
-    // Loop over process table looking for process to run.
     acquire(&ptable.lock);
-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->state != RUNNABLE)
-        continue;
+    p = 0;
+    // Hook for Person 2 (Mission 09): pick boosted process first if VICEOS_VERSION >= 3
+    if(p == 0) p = pick_q0();
+    if(p == 0) p = pick_q1();
+    if(p == 0) p = pick_q2();
+    if(p == 0) p = pick_q3();
+
+    if(p != 0){
+      // Compute time quantum for this turn
+      if(p->queue == 1 && !p->boosted)
+        p->quantum_rem = WRR_BASE_QUANTUM * p->weight;
+      else
+        p->quantum_rem = 1;
+
+      // Reset waiting counters on dispatch
+      p->queue_wait = 0;
+      p->cont_wait = 0;
+
+      // Log DISPATCH event
+      sched_log(p->pid, SCHED_EVENT_DISPATCH, p->queue, p->queue);
 
       // Switch to chosen process.  It is the process's job
       // to release ptable.lock and then reacquire it
@@ -385,8 +545,11 @@ sched(void)
 void
 yield(void)
 {
+  struct proc *p = myproc();
   acquire(&ptable.lock);  //DOC: yieldlock
-  myproc()->state = RUNNABLE;
+  p->state = RUNNABLE;
+  p->quantum_rem = 0;
+  p->rr_order = next_rr_order++;
   sched();
   release(&ptable.lock);
 }
@@ -438,6 +601,9 @@ sleep(void *chan, struct spinlock *lk)
   // Go to sleep.
   p->chan = chan;
   p->state = SLEEPING;
+  p->quantum_rem = 0;
+  p->queue_wait = 0;
+  p->cont_wait = 0;
 
   sched();
 
@@ -460,8 +626,12 @@ wakeup1(void *chan)
   struct proc *p;
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
-    if(p->state == SLEEPING && p->chan == chan)
+    if(p->state == SLEEPING && p->chan == chan){
+      if(chan == &ticks && p->wakeup_tick > 0 && ticks < p->wakeup_tick)
+        continue;
       p->state = RUNNABLE;
+      p->rr_order = next_rr_order++;
+    }
 }
 
 // Wake up all processes sleeping on chan.
@@ -486,8 +656,10 @@ kill(int pid)
     if(p->pid == pid){
       p->killed = 1;
       // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
+      if(p->state == SLEEPING){
         p->state = RUNNABLE;
+        p->rr_order = next_rr_order++;
+      }
       release(&ptable.lock);
       return 0;
     }
@@ -531,4 +703,162 @@ procdump(void)
     }
     cprintf("\n");
   }
+}
+
+// Called from exec.c on successful commit of a new program image.
+void
+sched_exec_hook(struct proc *p, const char *name)
+{
+  acquire(&ptable.lock);
+  if(p->is_sys){
+    if(strncmp(name, "init", 5) != 0 && strncmp(name, "sh", 3) != 0){
+      p->is_sys = 0;
+      p->queue = DEFAULT_QUEUE;
+      p->priority = DEFAULT_PRIORITY;
+      p->rr_order = next_rr_order++;
+      p->quantum_rem = 0;
+    }
+  }
+  release(&ptable.lock);
+}
+
+// Mission 00: Scheduling system call implementations
+
+int
+setqueue(int pid, int queue)
+{
+  struct proc *p;
+
+  if(queue < MIN_QUEUE || queue > MAX_QUEUE)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      if(p->boosted){
+        release(&ptable.lock);
+        return -1;
+      }
+      if(p->queue != queue){
+        p->queue = queue;
+        p->saved_queue = queue;
+        p->queue_wait = 0;
+        p->rr_order = next_rr_order++;
+        if(p->state == RUNNING)
+          p->quantum_rem = 0;
+      }
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
+}
+
+int
+setpriority(int pid, int priority)
+{
+  struct proc *p;
+
+  if(priority < MIN_PRIORITY || priority > MAX_PRIORITY)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      if(p->priority != priority){
+        p->priority = priority;
+        if(p->queue == 0)
+          p->rr_order = next_rr_order++;
+      }
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
+}
+
+int
+setweight(int pid, int weight)
+{
+  struct proc *p;
+
+  if(weight < MIN_WEIGHT || weight > MAX_WEIGHT)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      p->weight = weight;
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
+}
+
+int
+setgroup(int pid, int group_id)
+{
+  struct proc *p;
+
+  if(group_id < MIN_GROUP || group_id > MAX_GROUP)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      p->group_id = group_id;
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
+}
+
+int
+settickets(int pid, int tickets)
+{
+  struct proc *p;
+
+  if(tickets < MIN_TICKETS || tickets > MAX_TICKETS)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      p->tickets = tickets;
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
+}
+
+int
+getschedinfo(int pid, struct sched_info *info)
+{
+  struct proc *p;
+
+  if(info == 0)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid && p->state != UNUSED && p->state != EMBRYO && p->state != ZOMBIE){
+      info->queue = p->queue;
+      info->priority = p->priority;
+      info->weight = p->weight;
+      info->group_id = p->group_id;
+      info->tickets = p->tickets;
+      release(&ptable.lock);
+      return 0;
+    }
+  }
+  release(&ptable.lock);
+  return -1;
 }
