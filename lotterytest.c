@@ -3,12 +3,10 @@
 #include "user.h"
 #include "sched.h"
 
-// ---- ADAPT BLOCK: map to Person #2's struct sched_event --------------------
-#define EV_TICK_OF(e)      ((e).tick)       // tick at which the event was logged
+#define EV_TICK_OF(e)      ((e).tick)
 #define EV_PID_OF(e)       ((e).pid)
 #define EV_TYPE_OF(e)      ((e).type)
 #define EV_IS_DISPATCH(e)  (EV_TYPE_OF(e) == SCHED_EVENT_DISPATCH)
-// ----------------------------------------------------------------------------
 
 #define MAXEV   4096 
 #define NW      3
