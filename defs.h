@@ -203,7 +203,7 @@ int             copyout(pde_t*, uint, void*, uint);
 void            clearpteu(pde_t *pgdir, char *uva);
 
 // q3_lottery.c
-struct proc*    q3_pick(void);
+struct proc*    pick_q3(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
