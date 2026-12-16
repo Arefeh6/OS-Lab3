@@ -13,6 +13,65 @@ struct {
   struct proc proc[NPROC];
 } ptable;
 
+#ifndef LOTTERY_SEED
+#define LOTTERY_SEED 0
+#endif
+
+static uint lottery_state = 0;
+
+static inline uint
+rdtsc_lo(void)
+{
+  uint lo, hi;
+  asm volatile("rdtsc" : "=a" (lo), "=d" (hi));
+  return lo;
+}
+
+static uint
+lottery_rand(void)
+{
+  uint x = lottery_state;
+
+  if(x == 0){
+    x = LOTTERY_SEED;
+    if(x == 0)
+      x = rdtsc_lo() ^ (ticks * 2654435761U);
+    if(x == 0)
+      x = 0x2545F491;
+    cprintf("lottery: seed = 0x%x\n", x);
+  }
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  lottery_state = x;
+  return x;
+}
+
+
+struct proc*
+q3_pick(void)
+{
+  struct proc *p;
+  int total = 0, winner, counter = 0;
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+    if(p->state == RUNNABLE && p->queue == 3)
+      total += p->tickets;
+  if(total <= 0)
+    return 0;
+
+  winner = 1 + lottery_rand() % total;
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE || p->queue != 3)
+      continue;
+    counter += p->tickets;
+    if(winner <= counter)
+      return p;
+  }
+  return 0;
+}
+
 static struct proc *initproc;
 
 int nextpid = 1;
