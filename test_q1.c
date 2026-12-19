@@ -1,6 +1,3 @@
-// Mission 03 Test: Q1 Weighted Round Robin
-// Test 1: Different Needs, Different Quanta (weights 1, 2, 3 -> 2, 4, 6 ticks)
-// Test 2: CPU Distribution (>= 120 ticks total, theoretical 16.67%, 33.33%, 50.00%)
 #include "types.h"
 #include "stat.h"
 #include "user.h"
@@ -17,7 +14,6 @@ main(void)
 
   printf(1, "\n=== Mission 03: Q1 Weighted Round Robin (Weights 1, 2, 3) ===\n");
 
-  // Parent at Q0 prio 0 to set up children cleanly
   setqueue(getpid(), 0);
   setpriority(getpid(), 0);
 
@@ -45,7 +41,6 @@ main(void)
   printf(1, "Created P1(pid=%d, w=1, q=2), P2(pid=%d, w=2, q=4), P3(pid=%d, w=3, q=6) in Q1\n",
          p1, p2, p3);
 
-  // Let them run for 144 ticks (12 full cycles of 2+4+6 = 12 ticks)
   start_tick = uptime();
   sleep(144);
   end_tick = uptime();
@@ -59,7 +54,6 @@ main(void)
 
   n = getschedtrace(evbuf, SCHED_TRACE_SIZE);
 
-  // Compute duration of each turn using tick difference between consecutive DISPATCH events
   int t1 = 0, t2 = 0, t3 = 0;
   int turns1 = 0, turns2 = 0, turns3 = 0;
   int shown = 0;
@@ -74,7 +68,6 @@ main(void)
     if(e->pid != p1 && e->pid != p2 && e->pid != p3)
       continue;
 
-    // Find next DISPATCH event to measure duration
     uint next_tick = (uint)end_tick;
     int j;
     for(j = i + 1; j < n; j++){
@@ -102,7 +95,6 @@ main(void)
   int total = t1 + t2 + t3;
   printf(1, "\nTest 2 - CPU Distribution (total = %d ticks):\n", total);
   if(total > 0){
-    // Print integer percentage * 100 for 2 decimal places (xv6 printf has no %f)
     int pct1 = (t1 * 10000) / total;
     int pct2 = (t2 * 10000) / total;
     int pct3 = (t3 * 10000) / total;

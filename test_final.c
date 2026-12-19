@@ -1,6 +1,3 @@
-// Final Mission — The Last Audit (Section 4.14)
-// Runs all 3 scenarios for >= 600 ticks with fresh processes and identical initial conditions.
-// Compile with: make VICEOS_VERSION=1|2|3 CPUS=1
 #include "types.h"
 #include "stat.h"
 #include "user.h"
@@ -26,7 +23,6 @@ run_scenario(const char *title, int victim_q, int victim_prio, int blocker_prio)
          blocker_prio, victim_q, victim_prio, AUDIT_TICKS);
   printf(1, "====================================================\n");
 
-  // Parent at Q0 prio 0 for clean atomic setup
   setqueue(getpid(), 0);
   setpriority(getpid(), 0);
 
@@ -103,16 +99,8 @@ main(void)
   printf(1, "=== Final Mission: The Last Audit (VICEOS_VERSION=%d, AGING=%d, BOOST=%d) ===\n",
          VICEOS_VERSION, AGING_THRESHOLD, BOOST_THRESHOLD);
 
-  // Scenario 1: A Fair Second Chance
-  // Victim in Q3 with prio=2 (equal to blocker in Q0 with prio=2)
   run_scenario("Scenario 1: A Fair Second Chance", 3, 2, 2);
-
-  // Scenario 2: Still Not Important Enough
-  // Victim in Q3 with prio=5 (lower priority than blocker in Q0 with prio=1)
   run_scenario("Scenario 2: Still Not Important Enough", 3, 5, 1);
-
-  // Scenario 3: The Forgotten One
-  // Victim in Q0 with prio=5 alongside blocker in Q0 with prio=1
   run_scenario("Scenario 3: The Forgotten One", 0, 5, 1);
 
   exit();

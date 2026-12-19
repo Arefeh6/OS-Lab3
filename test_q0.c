@@ -1,6 +1,3 @@
-// Mission 02 Test: Q0 Priority Scheduling
-// Test 1: Emergency Comes First (priorities 1, 3, 5 in Q0)
-// Test 2: Equal Threats (3 equal-priority processes in Q0 -> Round Robin)
 #include "types.h"
 #include "stat.h"
 #include "user.h"
@@ -31,7 +28,6 @@ test_emergency_comes_first(void)
 
   printf(1, "\n=== Mission 02 - Test 1: Emergency Comes First (Prio 1, 3, 5 in Q0) ===\n");
 
-  // Parent runs at Q0 prio 0 so it can set up all children atomically before they compete
   setqueue(getpid(), 0);
   setpriority(getpid(), 0);
 
@@ -63,7 +59,6 @@ test_emergency_comes_first(void)
 
   printf(1, "Created P1(pid=%d, prio=1), P2(pid=%d, prio=3), P3(pid=%d, prio=5)\n", p1, p2, p3);
 
-  // Wait for all 3 children to finish
   wait();
   wait();
   wait();

@@ -1,7 +1,6 @@
 #ifndef VICEOS_SCHED_H
 #define VICEOS_SCHED_H
 
-// Queue and scheduling attribute bounds/defaults
 #define NUM_QUEUES        4
 #define MIN_QUEUE         0
 #define MAX_QUEUE         3
@@ -25,30 +24,22 @@
 #define MAX_TICKETS       100
 #define DEFAULT_TICKETS   10
 
-// Aging & Temporary Priority Boost thresholds (ticks)
 #define AGING_THRESHOLD   100
 #define BOOST_THRESHOLD   250
 
-// ViceOS Version:
-// 1 = ViceOS 1.0 (Aging OFF, Boost OFF)
-// 2 = ViceOS 2.0 (Aging ON,  Boost OFF)
-// 3 = ViceOS 3.0 (Aging ON,  Boost ON)
 #ifndef VICEOS_VERSION
 #define VICEOS_VERSION    3
 #endif
 #define AGING_ENABLED     (VICEOS_VERSION >= 2)
 #define BOOST_ENABLED     (VICEOS_VERSION >= 3)
 
-// Scheduler trace ring buffer capacity
 #define SCHED_TRACE_SIZE  4096
 
-// Scheduler trace event types
 #define SCHED_EVENT_DISPATCH    0
 #define SCHED_EVENT_AGING       1
 #define SCHED_EVENT_BOOST_START 2
 #define SCHED_EVENT_BOOST_END   3
 
-// User/kernel shared process scheduling info
 struct sched_info {
   int queue;
   int priority;
@@ -57,7 +48,6 @@ struct sched_info {
   int tickets;
 };
 
-// User/kernel shared scheduler trace event
 struct sched_event {
   uint tick;
   int pid;
@@ -66,4 +56,4 @@ struct sched_event {
   int q_to;
 };
 
-#endif // VICEOS_SCHED_H
+#endif

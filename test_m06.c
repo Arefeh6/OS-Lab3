@@ -1,7 +1,3 @@
-// Mission 06 Test: Multilevel Scheduling & Strict Priority (Q0 -> Q1 -> Q2 -> Q3)
-// Test 1: Order of the City (P1 in Q0, P2 in Q1, P3 in Q2, P4 in Q3)
-// Test 2: Preemption of Q1 mid-quantum when Q0 becomes runnable
-// Test 3: Change of Plans (move process from Q3 to Q1 via setqueue, check getschedinfo & WRR)
 #include "types.h"
 #include "stat.h"
 #include "user.h"
@@ -57,7 +53,6 @@ test_order_of_the_city(void)
   setqueue(p1, 0);
   setpriority(p1, 2);
 
-  // Give children a moment to block on pipe read, then release all 4 simultaneously
   sleep(2);
   printf(1, "Created P1(pid=%d,Q0), P2(pid=%d,Q1), P3(pid=%d,Q2), P4(pid=%d,Q3)\n", p1, p2, p3, p4);
   start_tick = uptime();
@@ -109,7 +104,6 @@ test_q1_preemption(void)
   setqueue(getpid(), 0);
   setpriority(getpid(), 0);
 
-  // Two Q1 procs with weight 4 (quantum = 8 ticks)
   q1a = fork();
   if(q1a == 0){ for(;;) ; }
   setqueue(q1a, 1);
@@ -120,7 +114,6 @@ test_q1_preemption(void)
   setqueue(q1b, 1);
   setweight(q1b, 4);
 
-  // Q0 proc that sleeps 3 ticks (waking up mid-quantum of q1a), burns CPU, then exits
   q0p = fork();
   if(q0p == 0){
     sleep(3);
@@ -167,13 +160,11 @@ test_change_of_plans(void)
   setqueue(getpid(), 0);
   setpriority(getpid(), 0);
 
-  // Peer in Q1 with weight 1 (quantum 2) so we can observe WRR turns after migration
   q1_peer = fork();
   if(q1_peer == 0){ for(;;) ; }
   setqueue(q1_peer, 1);
   setweight(q1_peer, 1);
 
-  // Target process initially in Q3 with custom attributes (prio=7, weight=3, group=4, tickets=55)
   p = fork();
   if(p == 0){ for(;;) ; }
   setqueue(p, 3);
@@ -186,7 +177,6 @@ test_change_of_plans(void)
   printf(1, "Before setqueue: PID=%d Q=%d prio=%d weight=%d group=%d tickets=%d\n",
          p, before.queue, before.priority, before.weight, before.group_id, before.tickets);
 
-  // Move target from Q3 to Q1
   setqueue(p, 1);
   getschedinfo(p, &after);
   printf(1, "After  setqueue: PID=%d Q=%d prio=%d weight=%d group=%d tickets=%d\n",

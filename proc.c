@@ -128,7 +128,6 @@ found:
   p->state = EMBRYO;
   p->pid = nextpid++;
 
-  // Initialize ViceOS scheduling attributes (Mission 00)
   p->queue = DEFAULT_QUEUE;
   p->priority = DEFAULT_PRIORITY;
   p->weight = DEFAULT_WEIGHT;
@@ -274,7 +273,6 @@ fork(void)
 
   acquire(&ptable.lock);
 
-  // Inherit normal scheduling attributes from parent (not boost state or stats)
   np->queue = curproc->boosted ? curproc->saved_queue : curproc->queue;
   np->priority = curproc->priority;
   np->weight = curproc->weight;
@@ -282,7 +280,6 @@ fork(void)
   np->tickets = curproc->tickets;
   np->is_sys = curproc->is_sys;
 
-  // Initialize statistics & wait counters independently
   np->quantum_rem = 0;
   np->wakeup_tick = 0;
   np->cpu_ticks = 0;
@@ -431,7 +428,6 @@ pick_boosted(void)
   return best;
 }
 
-// Mission 02: Q0 — Priority Scheduling (smaller priority = higher, RR on ties)
 static struct proc*
 pick_q0(void)
 {
@@ -448,7 +444,6 @@ pick_q0(void)
   return best;
 }
 
-// Mission 03: Q1 — Weighted Round Robin (FIFO/RR by rr_order; quantum = 2 * weight)
 static struct proc*
 pick_q1(void)
 {
@@ -588,8 +583,6 @@ sched_wait_tick(void)
   release(&ptable.lock);
 }
 
-// Called from trap.c on timer tick while a process is RUNNING.
-// Returns 1 if the running process should yield(), 0 to keep running.
 int
 sched_tick(void)
 {
@@ -616,8 +609,6 @@ sched_tick(void)
   return should_yield;
 }
 
-//PAGEBREAK: 42
-// Per-CPU process scheduler (Mission 06: Multilevel Strict Priority Q0->Q1->Q2->Q3).
 void
 scheduler(void)
 {
@@ -626,7 +617,6 @@ scheduler(void)
   c->proc = 0;
   
   for(;;){
-    // Enable interrupts on this processor.
     sti();
 
     acquire(&ptable.lock);
@@ -639,22 +629,16 @@ scheduler(void)
     if(p == 0) p = pick_q3();
 
     if(p != 0){
-      // Compute time quantum for this turn
       if(p->queue == 1 && !p->boosted)
         p->quantum_rem = WRR_BASE_QUANTUM * p->weight;
       else
         p->quantum_rem = 1;
 
-      // Reset waiting counters on dispatch
       p->queue_wait = 0;
       p->cont_wait = 0;
 
-      // Log DISPATCH event
       sched_log(p->pid, SCHED_EVENT_DISPATCH, p->queue, p->queue);
 
-      // Switch to chosen process.  It is the process's job
-      // to release ptable.lock and then reacquire it
-      // before jumping back to us.
       c->proc = p;
       switchuvm(p);
       p->state = RUNNING;
@@ -662,8 +646,6 @@ scheduler(void)
       swtch(&(c->scheduler), p->context);
       switchkvm();
 
-      // Process is done running for now.
-      // It should have changed its p->state before coming back.
       c->proc = 0;
     }
     release(&ptable.lock);
@@ -865,7 +847,6 @@ procdump(void)
   }
 }
 
-// Called from exec.c on successful commit of a new program image.
 void
 sched_exec_hook(struct proc *p, const char *name)
 {
@@ -881,8 +862,6 @@ sched_exec_hook(struct proc *p, const char *name)
   }
   release(&ptable.lock);
 }
-
-// Mission 00: Scheduling system call implementations
 
 int
 setqueue(int pid, int queue)

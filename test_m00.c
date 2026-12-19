@@ -1,4 +1,3 @@
-// Mission 00 Test: Infrastructure, defaults, fork inheritance, exec preservation, syscalls
 #include "types.h"
 #include "stat.h"
 #include "user.h"
@@ -20,7 +19,6 @@ main(int argc, char *argv[])
   struct sched_info info;
   int pid;
 
-  // Sub-mode to verify exec() preserves scheduling attributes for normal processes
   if(argc > 1 && strcmp(argv[1], "exec_check") == 0){
     if(getschedinfo(getpid(), &info) < 0){
       printf(1, "[FAIL] getschedinfo in exec_check\n");
@@ -34,14 +32,12 @@ main(int argc, char *argv[])
 
   printf(1, "=== Mission 00: Infrastructure Test ===\n");
 
-  // 1. Check default attributes of a normal process launched from shell
   pid = getpid();
   check(getschedinfo(pid, &info) == 0, "getschedinfo on self succeeds");
   check(info.queue == 2 && info.priority == 5 && info.weight == 1 &&
         info.group_id == 0 && info.tickets == 10,
         "Default attributes from shell: Q2, prio=5, weight=1, group=0, tickets=10");
 
-  // 2. Check init (PID 1) and sh (PID 2) are in Q0 with priority 0
   if(getschedinfo(1, &info) == 0){
     check(info.queue == 0 && info.priority == 0, "init (PID 1) is in Q0 with priority 0");
   }
@@ -49,7 +45,6 @@ main(int argc, char *argv[])
     check(info.queue == 0 && info.priority == 0, "sh (PID 2) is in Q0 with priority 0");
   }
 
-  // 3. Test invalid arguments
   check(setqueue(pid, -1) == -1 && setqueue(pid, 4) == -1, "setqueue rejects out-of-range");
   check(setpriority(pid, -1) == -1 && setpriority(pid, 10) == -1, "setpriority rejects out-of-range");
   check(setweight(pid, 0) == -1 && setweight(pid, 5) == -1, "setweight rejects out-of-range");
@@ -58,7 +53,6 @@ main(int argc, char *argv[])
   check(getschedinfo(9999, &info) == -1, "getschedinfo rejects invalid PID");
   check(getschedinfo(pid, (struct sched_info*)0) == -1, "getschedinfo rejects null pointer");
 
-  // 4. Test valid set* calls
   check(setqueue(pid, 1) == 0, "setqueue(pid, 1)");
   check(setpriority(pid, 3) == 0, "setpriority(pid, 3)");
   check(setweight(pid, 4) == 0, "setweight(pid, 4)");
@@ -69,7 +63,6 @@ main(int argc, char *argv[])
         info.group_id == 5 && info.tickets == 42,
         "All attributes updated correctly");
 
-  // 5. Test fork() inheritance + exec() preservation
   int cpid = fork();
   if(cpid == 0){
     struct sched_info cinfo;
